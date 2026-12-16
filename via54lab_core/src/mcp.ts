@@ -13,29 +13,64 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-import { exec } from 'child_process';
+import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import path from 'path';
 import fs from 'fs';
 
 const execAsync = promisify(exec);
-const pythonPath = process.env.PYTHON || 'python';
+const execFileAsync = promisify(execFile);
 
 const getProjectsDir = () => {
+  if (process.env.VIA54_PROJECTS_ROOT) {
+    return process.env.VIA54_PROJECTS_ROOT;
+  }
   if (process.env.VIA54_PROJECTS_DIR) {
     return process.env.VIA54_PROJECTS_DIR;
   }
   const resolved = path.resolve(__dirname, '..', '..', '..');
-  if (fs.existsSync(path.join(resolved, 'via54Crawler'))) {
+  if (
+    fs.existsSync(path.join(resolved, 'via54algo')) ||
+    fs.existsSync(path.join(resolved, 'via54Crawler'))
+  ) {
     return resolved;
   }
-  const fallback = 'C:\\Users\\via54\\Desktop\\developments';
-  if (fs.existsSync(path.join(fallback, 'via54Crawler'))) {
-    return fallback;
+  const defaultRoot = 'D:\\agent\\ai\\projects';
+  if (fs.existsSync(defaultRoot)) {
+    return defaultRoot;
   }
   return resolved;
 };
 const projectsDir = getProjectsDir();
+const algoRoot = path.join(projectsDir, 'via54algo');
+
+const getPythonPath = () => {
+  if (process.env.PYTHON) {
+    return process.env.PYTHON;
+  }
+  const sciForgePy = path.join(projectsDir, 'via54SciForge', '.venv', 'Scripts', 'python.exe');
+  if (fs.existsSync(sciForgePy)) {
+    return sciForgePy;
+  }
+  return 'python';
+};
+const pythonPath = getPythonPath();
+
+async function runAlgoCli(cliArgs: string[]): Promise<string> {
+  const scriptPath = path.join(algoRoot, 'algorithm', 'cli', '__main__.py');
+  const existingPyPath = process.env.PYTHONPATH || '';
+  const pythonPathEnv = existingPyPath
+    ? `${algoRoot}${path.delimiter}${existingPyPath}`
+    : algoRoot;
+  const { stdout } = await execFileAsync(pythonPath, [scriptPath, ...cliArgs], {
+    cwd: algoRoot,
+    env: {
+      ...process.env,
+      PYTHONPATH: pythonPathEnv,
+    },
+  });
+  return stdout;
+}
 
 const server = new Server(
   {
@@ -272,9 +307,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
     // --- algo 插件能力组 ---
     if (name === 'algo_llm_list') {
-      const scriptPath = path.join(projectsDir, 'via54algo', 'algorithm', 'cli', '__main__.py');
-      const cmd = `"${pythonPath}" "${scriptPath}" llm list`;
-      const { stdout } = await execAsync(cmd);
+      const stdout = await runAlgoCli(['llm', 'list']);
       return {
         content: [{ type: 'text', text: stdout }],
       };
@@ -283,9 +316,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (name === 'algo_llm_use') {
       const provider = args?.provider as string;
       const model = args?.model as string;
-      const scriptPath = path.join(projectsDir, 'via54algo', 'algorithm', 'cli', '__main__.py');
-      const cmd = `"${pythonPath}" "${scriptPath}" llm use "${provider}" "${model}"`;
-      const { stdout } = await execAsync(cmd);
+      const stdout = await runAlgoCli(['llm', 'use', provider, model]);
       return {
         content: [{ type: 'text', text: stdout }],
       };
@@ -293,9 +324,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
     if (name === 'algo_llm_test') {
       const provider = args?.provider as string;
-      const scriptPath = path.join(projectsDir, 'via54algo', 'algorithm', 'cli', '__main__.py');
-      const cmd = `"${pythonPath}" "${scriptPath}" llm test "${provider}"`;
-      const { stdout } = await execAsync(cmd);
+      const stdout = await runAlgoCli(['llm', 'test', provider]);
       return {
         content: [{ type: 'text', text: stdout }],
       };
