@@ -3,6 +3,10 @@
 
 """
 via54Report — 销售报表自动填写与校对工具 CLI
+
+[CN] 销售报表自动填写与校对命令行工具入口。
+[EN] CLI entry point for Sales Report Auto-Filling and Verification Tool.
+
 支持 Excel/CSV 读取、深度横纵总和校验、品规一致性核对与报警。
 """
 

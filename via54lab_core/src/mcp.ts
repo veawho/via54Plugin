@@ -368,7 +368,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const source = args?.source as string;
       const template = args?.template as string;
       const output = args?.output as string;
-      const scriptPath = path.join(projectsDir, 'via54Report', 'src', 'main.py');
+      const scriptPath = path.join(__dirname, '..', '..', 'via54lab_report', 'src', 'main.py');
       const cmd = `"${pythonPath}" "${scriptPath}" fill --source "${source}" --template "${template}" --output "${output}"`;
       const { stdout } = await execAsync(cmd);
       return {
@@ -378,7 +378,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
     if (name === 'report_verify') {
       const file = args?.file as string;
-      const scriptPath = path.join(projectsDir, 'via54Report', 'src', 'main.py');
+      const scriptPath = path.join(__dirname, '..', '..', 'via54lab_report', 'src', 'main.py');
       const cmd = `"${pythonPath}" "${scriptPath}" verify --file "${file}"`;
       const { stdout } = await execAsync(cmd);
       return {
@@ -388,6 +388,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
     if (name === 'crawler_pull_policies') {
       const scriptPath = path.join(projectsDir, 'via54Crawler', 'scripts', 'pull_pricing_policies.py');
+      const fs = require('fs');
+      if (!fs.existsSync(scriptPath)) {
+        return { content: [{ type: 'text', text: `via54Crawler 未在本地克隆: ${scriptPath}` }], isError: true };
+      }
       const cmd = `"${pythonPath}" "${scriptPath}"`;
       const { stdout } = await execAsync(cmd);
       return {
@@ -397,6 +401,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
     if (name === 'crawler_pull_guidelines') {
       const scriptPath = path.join(projectsDir, 'via54Crawler', 'scripts', 'pull_medical_guidelines.py');
+      const fs = require('fs');
+      if (!fs.existsSync(scriptPath)) {
+        return { content: [{ type: 'text', text: `via54Crawler 未在本地克隆: ${scriptPath}` }], isError: true };
+      }
       const cmd = `"${pythonPath}" "${scriptPath}"`;
       const { stdout } = await execAsync(cmd);
       return {
