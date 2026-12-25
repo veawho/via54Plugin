@@ -1,30 +1,35 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
-    <linearGradient id="bg_via54Plugin" x1="140" y1="90" x2="884" y2="934" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#22D3EE"/>
-      <stop offset="52%" stop-color="#0891B2"/>
-      <stop offset="100%" stop-color="#164E63"/>
+    <linearGradient id="bg_via54Plugin" x1="120" y1="80" x2="904" y2="944" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#171B3A"/>
+      <stop offset="48%" stop-color="#3730A3"/>
+      <stop offset="100%" stop-color="#0EA5E9"/>
     </linearGradient>
-    <radialGradient id="gl_via54Plugin" cx="30%" cy="18%" r="72%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
-      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.06"/>
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    <radialGradient id="gl_via54Plugin" cx="24%" cy="16%" r="68%">
+      <stop offset="0%" stop-color="#818CF8" stop-opacity="0.46"/>
+      <stop offset="52%" stop-color="#818CF8" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
     </radialGradient>
+    <linearGradient id="sheen_via54Plugin" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.03"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.16"/>
+    </linearGradient>
     <clipPath id="sq_via54Plugin">
-      <rect x="64" y="64" width="896" height="896" rx="224" ry="224"/>
+      <rect x="48" y="48" width="928" height="928" rx="232" ry="232"/>
     </clipPath>
   </defs>
   <g clip-path="url(#sq_via54Plugin)">
-    <rect x="64" y="64" width="896" height="896" fill="url(#bg_via54Plugin)"/>
-    <rect x="64" y="64" width="896" height="896" fill="url(#gl_via54Plugin)"/>
-    <ellipse cx="512" cy="108" rx="460" ry="180" fill="#FFFFFF" fill-opacity="0.10"/>
-    
-      <path d="M778 886 C834 886 886 834 886 778 L886 834 C886 864 864 886 834 886 Z"
-            fill="#A5F3FC" fill-opacity="0.52"/>
-      <circle cx="818" cy="818" r="22" fill="#A5F3FC" fill-opacity="0.36"/>
+    <rect x="48" y="48" width="928" height="928" fill="url(#bg_via54Plugin)"/>
+    <rect x="48" y="48" width="928" height="928" fill="url(#gl_via54Plugin)"/>
+    <!-- D4 diagonal optical ribbon -->
+    <polygon points="-40,780 1080,210 1080,390 -40,960" fill="#38BDF8" fill-opacity="0.14"/>
+    <rect x="48" y="48" width="928" height="928" fill="url(#sheen_via54Plugin)"/>
+    <ellipse cx="512" cy="84" rx="440" ry="150" fill="#FFFFFF" fill-opacity="0.13"/>
   </g>
-  <rect x="68" y="68" width="888" height="888" rx="220" ry="220" fill="none" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="8"/>
-  <g transform="translate(178 178) scale(1.3046875)">
-      <polygon points="256,102 390,180 390,332 256,410 122,332 122,180" fill="#FFFFFF" fill-opacity="0.22" stroke="#FFFFFF" stroke-width="30" stroke-linejoin="round"/>
-      <path d="M256 102V256M256 256L390 180M256 256L122 180M256 256V410" stroke="#FFFFFF" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <rect x="52" y="52" width="920" height="920" rx="228" ry="228" fill="none" stroke="#C7D2FE" stroke-opacity="0.34" stroke-width="10"/>
+  <g transform="translate(152 152) scale(1.40625)">
+      <polygon points="256,82 414,174 256,264 98,174" fill="#FFFFFF"/>
+      <polygon points="98,174 256,264 256,430 98,340" fill="#38BDF8"/>
+      <polygon points="414,174 256,264 256,430 414,340" fill="#FFFFFF" fill-opacity="0.80"/></g>
 </svg>
