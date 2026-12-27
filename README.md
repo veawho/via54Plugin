@@ -21,7 +21,7 @@
 <!-- via54Lab-growth-cta:end -->
 
 <!-- via54Lab-tagline:start -->
-> **一份代码，既能当插件，也能当 MCP，两边不折腾。**
+> **一份代码，既当插件又当 MCP，两边都不折腾。**
 >
 > *One codebase. Runs as both an IDE plugin and an MCP server.*
 <!-- via54Lab-tagline:end -->
