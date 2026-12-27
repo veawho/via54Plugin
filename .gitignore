@@ -24,3 +24,8 @@ desktop.ini
 .env
 .env.local
 .env.*.local
+
+# Compiled binaries (fetch from Releases instead of committing)
+*.exe
+via54lab_medit/bin/
+
