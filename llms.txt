@@ -1,0 +1,180 @@
+# via54Plugin
+
+> via54Plugin 是 via54 系列的 MCP 单体聚合仓库（npm workspaces，9 个子包）：`via54lab_core` 提供统一聚合 MCP 入口，另有 8 个子包各自暴露独立 MCP server，合计 34 个工具，覆盖爬虫抓取、医学循证检索、设计渲染、算法自迭代、飞书群管理、报表填写、政策归档与公众号解析。
+
+- 仓库形态：npm workspaces monorepo（主入口 `via54lab_core`），同时兼容 Cordis 插件挂载
+- MCP 传输：stdio（Node.js，`@modelcontextprotocol/sdk`）
+- 统一入口：`via54lab_core/dist/mcp.js`（`@via54/plugin-core` 的 `main` 字段）
+- 工具总数：34（统一入口 17 个；8 个子包独立 server 合计 17 个）
+- 说明：相对路径以仓库根为基准；工具名与读写属性按各子包 `src/mcp.ts` 源码核对。
+
+## 兄弟仓库依赖（克隆后必读）
+
+本仓库只是**编排层**，实际能力由五个兄弟仓库提供；缺失对应仓库或可执行文件时相关工具会失败：
+
+| 兄弟仓库 | 被依赖方式（源码实测） | 影响工具 |
+|---|---|---|
+| `via54Crawler` | `VIA54_CRAWLER_SCRAPE_SCRIPT` / `VIA54_CRAWLER_SCRIPTS_DIR` / `VIA54_CRAWLER_CONFIG` | `crawler_scrape`、`crawler_pull_policies`、`crawler_pull_guidelines`、`medfeed_pull_*` |
+| `via54algo` | `VIA54_ALGO_SCRIPT` 调用 `algorithm/cli/__main__.py` | `algo_llm_list`、`algo_llm_use`、`algo_llm_test`、`algo_scan_environment`、`algo_optimize_workflow`、`algo_self_iterate` |
+| `via54Design` | `VIA54_MMX_BIN` 指向 mmx 渲染引擎 | `design_layout`、`design_render_pdf`、`design_compile_ppt` |
+| `via54Medit` | `VIA54_MEDIT_BIN` 指向 medit 可执行文件 | `medit_ask`、`medit_medplan_*`、`medplan_*` |
+| `via54SciForge` | 仅作为 Python 解释器兜底：`via54lab_core/src/mcp.ts` 探测 `via54SciForge/.venv/Scripts/python.exe` | 无直接工具；影响需要 Python 的子调用 |
+
+- 兄弟仓库根目录由 `VIA54_PROJECTS_ROOT` / `VIA54_PROJECTS_DIR` 解析（`getProjectsDir()`），默认同级目录扫描 `via54algo`、`via54Crawler`、`via54Design`、`via54Medit` 等。
+- `via54Report` 亦被直接引用（`report_fill` / `report_verify`），需 `VIA54_REPORT_SCRIPT` 可解析。
+
+## MCP 工具
+
+### 统一入口 `via54lab_core`（server 名 `via54-plugin-mcp`，17 个工具）
+
+| 工具 | 用途 | 读写 |
+|---|---|---|
+| `crawler_scrape` | 调用 via54Crawler 抓取网页正文，支持防检测与 Playwright 渲染 | 只读（联网） |
+| `medit_ask` | 调用 via54Medit 的多源循证语义路由做文献并发检索并汇总回答 | 只读（联网） |
+| `design_layout` | 调用 via54Design 生成 Bento 格子/设计规范模板的 Prompt 文本 | 只读 |
+| `algo_llm_list` | 列出 via54algo 已注册的 LLM 提供方（20+ 渠道与 Fallback 状态） | 只读 |
+| `algo_llm_use` | 热切换 via54algo 的全局默认模型服务商与模型（改写全局配置） | 写 |
+| `algo_llm_test` | 对指定 LLM 提供方的 RPC 链路做探活测试 | 只读（联网） |
+| `larkgroups_sync` | 把过去 24 小时的飞书群组与消息同步到本地 SQLite | 写 |
+| `larkgroups_archive` | 把指定日期或今日的飞书群消息归档导出为本地 Markdown | 写 |
+| `larkgroups_search` | 在已归档的飞书聊天 Markdown 库中做关键字模糊检索 | 只读 |
+| `report_fill` | 调用 via54Report 提取原始数据填入销售报表模板并自动校对 | 写 |
+| `report_verify` | 对销售报表做独立、全方位的逻辑校对 | 只读 |
+| `crawler_pull_policies` | 调用 via54Crawler 分级加权抓取集采/医保/限价政策并暂存 | 写（联网） |
+| `crawler_pull_guidelines` | 调用 via54Crawler 抓取最新诊疗指南与文献并暂存 | 写（联网） |
+| `medit_medplan_market_analysis` | 调 via54Medit 按 PESTEL 做医学策划项目市场环境与未满足需求分析 | 只读 |
+| `medit_medplan_strategy_analysis` | 调 via54Medit 按 SWOT 做准入与推广策略分析 | 只读 |
+| `medit_medplan_marketing_analysis` | 调 via54Medit 按 4P 做学术营销策划，可结合案例库 | 只读 |
+| `parse_wechat_article` | 解析微信公众号文章，提取标题/作者/公众号/时间与 Markdown 正文 | 只读（联网） |
+
+### 子包独立 server
+
+#### `via54lab_algo`（`src/mcp.ts`，server 名 `via54-algo-mcp`，3 个工具）
+
+| 工具 | 用途 | 读写 |
+|---|---|---|
+| `algo_scan_environment` | 扫描本机已挂载的 MCP 工具、大模型与 CPU/GPU 硬件状态 | 只读 |
+| `algo_optimize_workflow` | 按自然语言任务目标动态优化编排 LLM 的 System Prompt 工作流 | 只读 |
+| `algo_self_iterate` | 按用户打分与自然语言反馈执行算法自生成、自学习、自愈迭代 | 写 |
+
+#### `via54lab_crawler`（`src/mcp.ts`，server 名 `via54-crawler-mcp`，1 个工具）
+
+| 工具 | 用途 | 读写 |
+|---|---|---|
+| `crawler_scrape` | 通用网页抓取与解析，支持防检测渲染 | 只读（联网） |
+
+#### `via54lab_design`（`src/mcp.ts`，server 名 `via54-design-mcp`，2 个工具）
+
+| 工具 | 用途 | 读写 |
+|---|---|---|
+| `design_render_pdf` | 用 mmx 渲染引擎把医学 Markdown 报告导出为高保真 PDF | 写 |
+| `design_compile_ppt` | 用 mmx 渲染引擎把医学大纲编译为 PPT 演示文稿 | 写 |
+
+#### `via54lab_larkgroups`（`src/mcp.ts`，server 名 `via54-larkgroups-mcp`，2 个工具）
+
+| 工具 | 用途 | 读写 |
+|---|---|---|
+| `lark_create_group` | 在飞书为指定医学策略项目建学术讨论群并拉入专家成员 | 写（联网） |
+| `lark_send_message` | 向指定飞书群或单聊发送报告、政策摘要或文本卡片通知 | 写（联网） |
+
+#### `via54lab_medfeed`（`src/mcp.ts`，server 名 `via54-medfeed-mcp`，2 个工具）
+
+| 工具 | 用途 | 读写 |
+|---|---|---|
+| `medfeed_pull_policies` | 分级加权抓取集采/医保/价格政策并归档为 OKF 格式 | 写（联网） |
+| `medfeed_pull_guidelines` | 抓取最新文献与诊疗指南并归档为 OKF 格式 | 写（联网） |
+
+#### `via54lab_medit`（`src/mcp.ts`，server 名 `via54-medit-mcp`，4 个工具）
+
+| 工具 | 用途 | 读写 |
+|---|---|---|
+| `medplan_market_analysis` | 按 PESTEL 撰写医学策划项目的市场环境与未满足需求分析报告 | 只读 |
+| `medplan_strategy_analysis` | 按 SWOT 撰写准入与推广策略分析报告 | 只读 |
+| `medplan_marketing_analysis` | 按 4P 撰写学术营销策划报告，可结合案例库与循证文献 | 只读 |
+| `medplan_compliance` | 按中国医疗广告/准入法规与 26 条文献引用避坑规则审计策略报告 | 只读 |
+
+#### `via54lab_report`（`src/mcp.ts`，server 名 `via54-report-mcp`，2 个工具）
+
+| 工具 | 用途 | 读写 |
+|---|---|---|
+| `report_fill` | 提取原始数据填入销售报表模板并自动校对 | 写 |
+| `report_verify` | 对销售报表数据做逻辑校对 | 只读 |
+
+#### `via54lab_wechat`（`src/mcp/server.ts`，server 名 `via54-wechat-mcp`，1 个工具）
+
+| 工具 | 用途 | 读写 |
+|---|---|---|
+| `parse_wechat_article` | 解析微信公众号文章，返回 Markdown 正文、标题、作者与元数据 | 只读（联网） |
+
+## 安装与启动
+
+```bash
+# 依赖：Node.js 18+
+npm install
+npm run build                    # 根脚本：npm run build --workspaces --if-present，各子包 tsc 生成 dist/
+node via54lab_core/dist/mcp.js    # 统一聚合入口（stdio）
+```
+
+- 单子包独立启动：`node <子包目录>/dist/mcp.js`（如 `node via54lab_wechat/dist/mcp/server.js`）。
+- 微信子包另有脚本：`npm run start:mcp --workspace via54lab_wechat`。
+- MCP 客户端配置示例（**用相对/绝对路径替换为你的实际克隆位置**）：
+
+```json
+{"mcpServers":{"via54-plugin":{"command":"node","args":["<repo-root>/via54lab_core/dist/mcp.js"]}}}
+```
+
+- 本仓库**无 Dockerfile**，容器化需自行准备 Node 镜像并挂载兄弟仓库目录。
+- 作为 Cordis 插件加载：各子包 `src/index.ts` 导出 `name` 与 `apply`（详见 README 对应章节）。
+
+## 环境变量
+
+| 变量 | 作用 | 必要性 |
+|---|---|---|
+| `VIA54_PROJECTS_ROOT` | 兄弟仓库根目录（优先解析） | 强烈推荐 |
+| `VIA54_PROJECTS_DIR` | 兄弟仓库根目录（备用名） | 强烈推荐 |
+| `PYTHON` | 调用兄弟仓库 Python 脚本的解释器 | 推荐 |
+| `PYTHONPATH` | Python 模块搜索路径 | 可选 |
+| `VIA54_ALGO_SCRIPT` | via54algo 算法 CLI 入口路径 | algo 工具必需 |
+| `VIA54_CRAWLER_SCRAPE_SCRIPT` | via54Crawler 抓取脚本路径 | 爬虫工具必需 |
+| `VIA54_CRAWLER_SCRIPTS_DIR` | via54Crawler 脚本目录 | 可选 |
+| `VIA54_CRAWLER_CONFIG` | via54Crawler 配置文件路径 | 可选 |
+| `VIA54_MMX_BIN` | mmx 可执行文件（via54Design 渲染引擎） | design 工具必需 |
+| `VIA54_MEDIT_BIN` | medit 可执行文件（via54Medit） | medit 工具必需 |
+| `VIA54_REPORT_SCRIPT` | via54Report 报表脚本入口 | report 工具必需 |
+| `VIA54_OKF_ARCHIVE_DIR` | OKF 归档输出目录 | medfeed 工具必需 |
+| `LARK_APP_ID` | 飞书应用 ID | lark 工具必需 |
+| `LARK_APP_SECRET` | 飞书应用密钥 | lark 工具必需 |
+| `FEISHU_WEBHOOK` | 飞书群机器人 Webhook | 可选 |
+| `DEEPSEEK_API_KEY` | DeepSeek 密钥（LLM 兜底） | 可选 |
+
+## 关键文档入口
+
+- [`README.md`](README.md) — 中文主文档：仓库定位、子包说明与客户端集成配置
+- [`README_EN.md`](README_EN.md) — 英文文档
+- [`LICENSE`](LICENSE) — 许可证全文与 SPDX 标识符
+- [`NOTICE`](NOTICE) — 第三方组件与归属声明
+- [`glama.json`](glama.json) — Glama 目录元数据
+- [`package.json`](package.json) — npm workspaces 与子包归属声明
+- [`via54lab_core/src/mcp.ts`](via54lab_core/src/mcp.ts) — 统一聚合 MCP 入口（17 个工具）
+- [`via54lab_core/src/cli.ts`](via54lab_core/src/cli.ts) — 统一 CLI 入口
+- [`via54lab_core/src/mcp.ts`](via54lab_core/src/mcp.ts) — 子包独立 MCP server：via54lab_core
+- [`via54lab_algo/src/mcp.ts`](via54lab_algo/src/mcp.ts) — 子包独立 MCP server：via54lab_algo
+- [`via54lab_crawler/src/mcp.ts`](via54lab_crawler/src/mcp.ts) — 子包独立 MCP server：via54lab_crawler
+- [`via54lab_design/src/mcp.ts`](via54lab_design/src/mcp.ts) — 子包独立 MCP server：via54lab_design
+- [`via54lab_larkgroups/src/mcp.ts`](via54lab_larkgroups/src/mcp.ts) — 子包独立 MCP server：via54lab_larkgroups
+- [`via54lab_medfeed/src/mcp.ts`](via54lab_medfeed/src/mcp.ts) — 子包独立 MCP server：via54lab_medfeed
+- [`via54lab_medit/src/mcp.ts`](via54lab_medit/src/mcp.ts) — 子包独立 MCP server：via54lab_medit
+- [`via54lab_report/src/mcp.ts`](via54lab_report/src/mcp.ts) — 子包独立 MCP server：via54lab_report
+- [`via54lab_wechat/src/mcp/server.ts`](via54lab_wechat/src/mcp/server.ts) — 子包独立 MCP server：via54lab_wechat
+
+## 已知限制
+
+- README 的 MCP 客户端配置示例仍使用硬编码绝对路径（`C:/Users/via54/Desktop/developments/via54Plugin/...`），克隆到其他机器会失效，需替换为实际路径。
+- 聚合入口的 17 个工具与子包独立 server 的工具存在重复暴露，按 server 分别计数，不能简单相加当作「独立工具数」。
+- 多数工具依赖外部仓库与本机可执行文件，未配置 `VIA54_*` 变量时返回 JSON 错误而非内置兜底。
+
+## 许可证
+
+- SPDX 标识符：`LicenseRef-via54Lab-SAL-Copyleft-NoClaudeCode-1.0`
+- 全文：[`LICENSE`](LICENSE)（本仓库根目录；以上述标识符为准）
+- 商用/二次分发前请阅读 `LICENSE` 全文，注意其中对特定 AI 编码助手的使用限制条款。

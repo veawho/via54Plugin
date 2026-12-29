@@ -194,11 +194,15 @@ node via54lab_core/dist/cli.js deploy medit -y
   "mcpServers": {
     "via54-plugin": {
       "command": "node",
-      "args": ["C:/Users/via54/Desktop/developments/via54Plugin/via54lab_core/dist/mcp.js"]
+      "args": ["<clone-dir>/via54Plugin/via54lab_core/dist/mcp.js"]
     }
   }
 }
 ```
+
+> 将 `<clone-dir>` 替换为本机克隆目录（如 Linux/macOS 为 `/opt/work`，Windows 为 `D:/work`），须用绝对路径，请勿写死具体机器的用户名目录。
+>
+> Replace `<clone-dir>` with your local clone directory (e.g. `/opt/work` on Linux/macOS, `D:/work` on Windows). Use an absolute path; do not hardcode any machine-specific user directory.
 
 ### 2. 作为 Cordis 插件加载（DeepSeek Harness）
 
