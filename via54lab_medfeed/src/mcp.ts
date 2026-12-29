@@ -12,22 +12,31 @@ const execAsync = promisify(exec);
 const pythonPath = process.env.PYTHON || 'python';
 const currentDir = __dirname;
 
-const getScriptPath = (scriptName: string) => {
-  const pkgSrcScript = path.join(currentDir, '..', 'src', scriptName);
-  if (fs.existsSync(pkgSrcScript)) {
-    return `"${pkgSrcScript}"`;
+// 解析占位脚本名对应的路径：环境变量目录 > 包内相对位置 > 同级 via54Crawler/scripts，失败时抛错
+const getScriptPath = (scriptName: string): string => {
+  const envDir = process.env.VIA54_CRAWLER_SCRIPTS_DIR;
+  if (envDir) {
+    const envScript = path.join(envDir, scriptName);
+    if (!fs.existsSync(envScript)) {
+      throw new Error(`VIA54_CRAWLER_SCRIPTS_DIR 指向的目录下不存在 ${scriptName}: ${envScript}`);
+    }
+    return `"${envScript}"`;
   }
-  // 动态解析外部绝对路径（支持 G:\agent\ai\projects 和 C:\Users\via54\Desktop\developments）
   const projectsDir = process.env.VIA54_PROJECTS_DIR || path.resolve(currentDir, '..', '..', '..');
-  const fallbackPath = path.join(projectsDir, 'via54Crawler', 'scripts', scriptName);
-  if (fs.existsSync(fallbackPath)) {
-    return `"${fallbackPath}"`;
+  const candidates = [
+    path.join(currentDir, '..', 'src', scriptName),
+    path.join(projectsDir, 'via54Crawler', 'scripts', scriptName),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return `"${candidate}"`;
+    }
   }
-  // 降级使用硬编码的备用路径
-  return `"C:\\Users\\via54\\Desktop\\developments\\via54Crawler\\scripts\\${scriptName}"`;
+  throw new Error(
+    `未找到 ${scriptName}，已尝试: ${candidates.join(' | ')}。` +
+      '请设置环境变量 VIA54_CRAWLER_SCRIPTS_DIR 指向包含该脚本的目录，或设置 VIA54_PROJECTS_DIR 指向包含 via54Crawler 的目录。'
+  );
 };
-const policyScript = getScriptPath('pull_pricing_policies.py');
-const guidelineScript = getScriptPath('pull_medical_guidelines.py');
 
 const server = new Server(
   {
@@ -69,7 +78,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
   try {
     if (name === 'medfeed_pull_policies') {
-      const cmd = `"${pythonPath}" ${policyScript} --enable-proxy-pool --archive-okf`;
+      const cmd = `"${pythonPath}" ${getScriptPath('pull_pricing_policies.py')} --enable-proxy-pool --archive-okf`;
       const { stdout } = await execAsync(cmd);
       return {
         content: [{ type: 'text', text: stdout }],
@@ -77,7 +86,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     }
 
     if (name === 'medfeed_pull_guidelines') {
-      const cmd = `"${pythonPath}" ${guidelineScript} --enable-proxy-pool --archive-okf`;
+      const cmd = `"${pythonPath}" ${getScriptPath('pull_medical_guidelines.py')} --enable-proxy-pool --archive-okf`;
       const { stdout } = await execAsync(cmd);
       return {
         content: [{ type: 'text', text: stdout }],

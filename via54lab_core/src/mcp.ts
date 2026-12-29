@@ -21,42 +21,56 @@ import fs from 'fs';
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 
-const getProjectsDir = () => {
+// via54 各仓库的共同父目录标记：命中其一即认为是 projects 根目录
+const PROJECT_MARKERS = ['via54algo', 'via54Crawler'];
+
+// 解析 projects 根目录：环境变量 > 从当前文件位置逐级上溯探测 > 明确报错
+const getProjectsDir = (): string => {
   if (process.env.VIA54_PROJECTS_ROOT) {
     return process.env.VIA54_PROJECTS_ROOT;
   }
   if (process.env.VIA54_PROJECTS_DIR) {
     return process.env.VIA54_PROJECTS_DIR;
   }
-  const resolved = path.resolve(__dirname, '..', '..', '..');
-  if (
-    fs.existsSync(path.join(resolved, 'via54algo')) ||
-    fs.existsSync(path.join(resolved, 'via54Crawler'))
-  ) {
-    return resolved;
+  const tried: string[] = [];
+  let current = path.resolve(__dirname);
+  for (let level = 0; level < 8; level += 1) {
+    tried.push(current);
+    if (PROJECT_MARKERS.some((marker) => fs.existsSync(path.join(current, marker)))) {
+      return current;
+    }
+    const parent = path.dirname(current);
+    if (parent === current) {
+      break;
+    }
+    current = parent;
   }
-  const defaultRoot = 'D:\\agent\\ai\\projects';
-  if (fs.existsSync(defaultRoot)) {
-    return defaultRoot;
-  }
-  return resolved;
+  throw new Error(
+    '未找到 via54 projects 根目录（需包含 via54algo 或 via54Crawler 子目录）。' +
+      `已从 ${__dirname} 逐级上溯探测: ${tried.join(' | ')}。` +
+      '请设置环境变量 VIA54_PROJECTS_ROOT 指向该目录后重试。'
+  );
 };
-const projectsDir = getProjectsDir();
-const algoRoot = path.join(projectsDir, 'via54algo');
+const getAlgoRoot = (): string => path.join(getProjectsDir(), 'via54algo');
 
 const getPythonPath = () => {
   if (process.env.PYTHON) {
     return process.env.PYTHON;
   }
-  const sciForgePy = path.join(projectsDir, 'via54SciForge', '.venv', 'Scripts', 'python.exe');
-  if (fs.existsSync(sciForgePy)) {
-    return sciForgePy;
+  try {
+    const sciForgePy = path.join(getProjectsDir(), 'via54SciForge', '.venv', 'Scripts', 'python.exe');
+    if (fs.existsSync(sciForgePy)) {
+      return sciForgePy;
+    }
+  } catch {
+    // projects 根目录无法定位时不阻断启动，回退到 PATH 中的 python
   }
   return 'python';
 };
 const pythonPath = getPythonPath();
 
 async function runAlgoCli(cliArgs: string[]): Promise<string> {
+  const algoRoot = getAlgoRoot();
   const scriptPath = path.join(algoRoot, 'algorithm', 'cli', '__main__.py');
   const existingPyPath = process.env.PYTHONPATH || '';
   const pythonPathEnv = existingPyPath
@@ -277,7 +291,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   try {
     if (name === 'crawler_scrape') {
       const url = args?.url as string;
-      const scriptPath = path.join(projectsDir, 'via54Crawler', 'scripts', 'scrape.py');
+      const scriptPath = path.join(getProjectsDir(), 'via54Crawler', 'scripts', 'scrape.py');
       const cmd = `"${pythonPath}" "${scriptPath}" "${url}"`;
       const { stdout } = await execAsync(cmd);
       return {
@@ -287,7 +301,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
     if (name === 'medit_ask') {
       const query = args?.query as string;
-      const binPath = path.join(projectsDir, 'via54Medit', 'medit.exe');
+      const binPath = path.join(getProjectsDir(), 'via54Medit', 'medit.exe');
       const cmd = `"${binPath}" ask "${query}" --json`;
       const { stdout } = await execAsync(cmd);
       return {
@@ -297,7 +311,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
     if (name === 'design_layout') {
       const theme = args?.theme as string;
-      const binPath = path.join(projectsDir, 'via54Design', 'via54.exe');
+      const binPath = path.join(getProjectsDir(), 'via54Design', 'via54.exe');
       const cmd = `"${binPath}" prompt --scene "${theme}"`;
       const { stdout } = await execAsync(cmd);
       return {
@@ -334,7 +348,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (name === 'larkgroups_sync') {
       const includeAttachments = !!args?.includeAttachments;
       const attachFlag = includeAttachments ? ' --include-attachments' : '';
-      const scriptPath = path.join(projectsDir, 'via54Larkgroups', 'src', 'via54_larkgroups', '__main__.py');
+      const scriptPath = path.join(getProjectsDir(), 'via54Larkgroups', 'src', 'via54_larkgroups', '__main__.py');
       // 使用 -y 参数实现静默，防交互拦截
       const cmd = `"${pythonPath}" "${scriptPath}" sync${attachFlag} -y`;
       const { stdout } = await execAsync(cmd);
@@ -346,7 +360,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (name === 'larkgroups_archive') {
       const date = args?.date as string;
       const dateFlag = date ? ` --date "${date}"` : '';
-      const scriptPath = path.join(projectsDir, 'via54Larkgroups', 'src', 'via54_larkgroups', '__main__.py');
+      const scriptPath = path.join(getProjectsDir(), 'via54Larkgroups', 'src', 'via54_larkgroups', '__main__.py');
       const cmd = `"${pythonPath}" "${scriptPath}" archive${dateFlag}`;
       const { stdout } = await execAsync(cmd);
       return {
@@ -356,7 +370,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
     if (name === 'larkgroups_search') {
       const keyword = args?.keyword as string;
-      const scriptPath = path.join(projectsDir, 'via54Larkgroups', 'src', 'via54_larkgroups', '__main__.py');
+      const scriptPath = path.join(getProjectsDir(), 'via54Larkgroups', 'src', 'via54_larkgroups', '__main__.py');
       const cmd = `"${pythonPath}" "${scriptPath}" search --keyword "${keyword}"`;
       const { stdout } = await execAsync(cmd);
       return {
@@ -387,7 +401,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     }
 
     if (name === 'crawler_pull_policies') {
-      const scriptPath = path.join(projectsDir, 'via54Crawler', 'scripts', 'pull_pricing_policies.py');
+      const scriptPath = path.join(getProjectsDir(), 'via54Crawler', 'scripts', 'pull_pricing_policies.py');
       const fs = require('fs');
       if (!fs.existsSync(scriptPath)) {
         return { content: [{ type: 'text', text: `via54Crawler 未在本地克隆: ${scriptPath}` }], isError: true };
@@ -400,7 +414,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     }
 
     if (name === 'crawler_pull_guidelines') {
-      const scriptPath = path.join(projectsDir, 'via54Crawler', 'scripts', 'pull_medical_guidelines.py');
+      const scriptPath = path.join(getProjectsDir(), 'via54Crawler', 'scripts', 'pull_medical_guidelines.py');
       const fs = require('fs');
       if (!fs.existsSync(scriptPath)) {
         return { content: [{ type: 'text', text: `via54Crawler 未在本地克隆: ${scriptPath}` }], isError: true };
@@ -414,7 +428,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
     if (name === 'medit_medplan_market_analysis') {
       const project = args?.project as string;
-      const binPath = path.join(projectsDir, 'via54Medit', 'medit.exe');
+      const binPath = path.join(getProjectsDir(), 'via54Medit', 'medit.exe');
       const cmd = `"${binPath}" medplan market-analysis "${project}"`;
       const { stdout } = await execAsync(cmd);
       return {
@@ -424,7 +438,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
     if (name === 'medit_medplan_strategy_analysis') {
       const project = args?.project as string;
-      const binPath = path.join(projectsDir, 'via54Medit', 'medit.exe');
+      const binPath = path.join(getProjectsDir(), 'via54Medit', 'medit.exe');
       const cmd = `"${binPath}" medplan strategy-analysis "${project}"`;
       const { stdout } = await execAsync(cmd);
       return {
@@ -436,7 +450,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const project = args?.project as string;
       const casesDb = args?.casesDb as string;
       const dbFlag = casesDb ? ` --cases-db "${casesDb}"` : '';
-      const binPath = path.join(projectsDir, 'via54Medit', 'medit.exe');
+      const binPath = path.join(getProjectsDir(), 'via54Medit', 'medit.exe');
       const cmd = `"${binPath}" medplan marketing-analysis "${project}"${dbFlag}`;
       const { stdout } = await execAsync(cmd);
       return {

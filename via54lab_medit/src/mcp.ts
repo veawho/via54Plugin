@@ -11,24 +11,41 @@ import fs from 'fs';
 const execAsync = promisify(exec);
 const currentDir = __dirname;
 
+// 解析 medit 可执行文件路径：环境变量 > 包内相对位置 > PROJECTS_DIR 推导 > 明确报错
 const getBinaryPath = () => {
   const isWin = process.platform === 'win32';
   const binName = isWin ? 'medit.exe' : 'medit';
+
+  const envBin = process.env.VIA54_MEDIT_BIN;
+  if (envBin) {
+    if (!fs.existsSync(envBin)) {
+      throw new Error(`VIA54_MEDIT_BIN 指向的可执行文件不存在: ${envBin}`);
+    }
+    return `"${envBin}"`;
+  }
+
   const pkgBinPath = path.join(currentDir, '..', 'bin', binName);
   if (fs.existsSync(pkgBinPath)) {
     return `"${pkgBinPath}"`;
   }
-  // 动态解析外部绝对路径（支持 G:\agent\ai\projects 和 C:\Users\via54\Desktop\developments）
+
   const projectsDir = process.env.VIA54_PROJECTS_DIR || path.resolve(currentDir, '..', '..', '..');
   const fallbackPath = path.join(projectsDir, 'via54Medit', binName);
   if (fs.existsSync(fallbackPath)) {
     return `"${fallbackPath}"`;
   }
-  // 降级使用硬编码的备用路径
-  const hardcodedFallback = isWin ? 'C:\\Users\\via54\\Desktop\\developments\\via54Medit\\medit.exe' : 'medit';
-  return `"${hardcodedFallback}"`;
+
+  if (!isWin) {
+    // POSIX 下回退到 PATH 中的 medit
+    return '"medit"';
+  }
+
+  throw new Error(
+    `未找到 medit 可执行文件。已尝试: ${pkgBinPath} | ${fallbackPath}。` +
+      '请设置环境变量 VIA54_MEDIT_BIN 指向 medit.exe，或设置 VIA54_PROJECTS_DIR 指向包含 via54Medit 的 projects 根目录。'
+  );
 };
-const meditBin = getBinaryPath();
+
 
 const server = new Server(
   {
@@ -107,7 +124,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const project = args?.project as string;
       const runEbm = !!args?.runEbmRouter;
       const ebmFlag = runEbm ? ' --skip-research=false --sources=pubmed,openalex,s2' : ' --skip-research=true';
-      const cmd = `${meditBin} medplan market-analysis "${project}"${ebmFlag}`;
+      const cmd = `${getBinaryPath()} medplan market-analysis "${project}"${ebmFlag}`;
       const { stdout } = await execAsync(cmd);
       return {
         content: [{ type: 'text', text: stdout }],
@@ -118,7 +135,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const project = args?.project as string;
       const runEbm = !!args?.runEbmRouter;
       const ebmFlag = runEbm ? ' --skip-research=false --sources=pubmed,openalex,s2' : ' --skip-research=true';
-      const cmd = `${meditBin} medplan strategy-analysis "${project}"${ebmFlag}`;
+      const cmd = `${getBinaryPath()} medplan strategy-analysis "${project}"${ebmFlag}`;
       const { stdout } = await execAsync(cmd);
       return {
         content: [{ type: 'text', text: stdout }],
@@ -131,7 +148,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const runEbm = !!args?.runEbmRouter;
       const dbFlag = casesDb ? ` --cases-db "${casesDb}"` : '';
       const ebmFlag = runEbm ? ' --skip-research=false --sources=pubmed,openalex,s2' : ' --skip-research=true';
-      const cmd = `${meditBin} medplan marketing-analysis "${project}"${dbFlag}${ebmFlag}`;
+      const cmd = `${getBinaryPath()} medplan marketing-analysis "${project}"${dbFlag}${ebmFlag}`;
       const { stdout } = await execAsync(cmd);
       return {
         content: [{ type: 'text', text: stdout }],
@@ -143,7 +160,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const audience = (args?.audience as string) || 'all';
       const checkPit = args?.checkPitfalls !== false;
       const pitFlag = checkPit ? ' --check-pitfalls' : '';
-      const cmd = `${meditBin} medplan compliance "${project}" --audience "${audience}"${pitFlag}`;
+      const cmd = `${getBinaryPath()} medplan compliance "${project}" --audience "${audience}"${pitFlag}`;
       const { stdout } = await execAsync(cmd);
       return {
         content: [{ type: 'text', text: stdout }],

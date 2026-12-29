@@ -13,8 +13,35 @@ import argparse
 import httpx
 from datetime import datetime
 
+# 路径解析：环境变量优先，其次基于脚本自身位置推导兄弟仓库，最后给出可读提示
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+# 脚本位于 <projects>/via54Plugin/via54lab_medfeed/src/，上溯三级即 projects 根目录
+_DEFAULT_PROJECTS_ROOT = os.path.abspath(os.path.join(_SCRIPT_DIR, "..", "..", ".."))
+
+
+def _projects_root():
+    """projects 根目录：环境变量优先，其次由脚本位置推导（不写死盘符）。"""
+    return os.getenv("VIA54_PROJECTS_ROOT") or os.getenv("VIA54_PROJECTS_DIR") or _DEFAULT_PROJECTS_ROOT
+
+
+def resolve_archive_dir():
+    """OKF 归档目录：VIA54_OKF_ARCHIVE_DIR > 兄弟仓库 via54ADIdeahub/via54_okf/archive。"""
+    env_dir = os.getenv("VIA54_OKF_ARCHIVE_DIR")
+    if env_dir:
+        return os.path.abspath(os.path.expanduser(env_dir))
+    return os.path.join(_projects_root(), "via54ADIdeahub", "via54_okf", "archive")
+
+
+def resolve_crawler_config():
+    """代理配置文件：VIA54_CRAWLER_CONFIG > 兄弟仓库 via54Crawler/config/proxy.yaml。"""
+    env_path = os.getenv("VIA54_CRAWLER_CONFIG")
+    if env_path:
+        return os.path.abspath(os.path.expanduser(env_path))
+    return os.path.join(_projects_root(), "via54Crawler", "config", "proxy.yaml")
+
+
 # 默认归档路径
-DEFAULT_ARCHIVE_DIR = "C:/Users/via54/Desktop/developments/via54ADIdeahub/via54_okf/archive"
+DEFAULT_ARCHIVE_DIR = resolve_archive_dir()
 
 def main():
     parser = argparse.ArgumentParser(description="医学文献与诊疗指南捕获归档工具")
@@ -55,6 +82,9 @@ def main():
     # 3. 归档为 Google OKF 格式
     if args.archive_okf:
         archive_path = DEFAULT_ARCHIVE_DIR
+        if not os.path.isdir(archive_path):
+            print(f"[!] OKF 归档目录不存在，将自动创建: {archive_path}")
+            print("[!] 如需自定义归档位置，请设置环境变量 VIA54_OKF_ARCHIVE_DIR。")
         os.makedirs(archive_path, exist_ok=True)
         safe_title = "".join(c for c in top_guideline["title"] if c.isalnum())[:15]
         file_name = f"guideline_{datetime.now().strftime('%Y%m%d')}_{safe_title}.md"
@@ -95,12 +125,15 @@ def fetch_guidelines_meta():
     ]
 
 def get_proxy_ip():
-    config_path = "C:/Users/via54/Desktop/developments/via54Crawler/config/proxy.yaml"
+    config_path = resolve_crawler_config()
     if os.path.exists(config_path):
         try:
             return "http://127.0.0.1:7890" 
         except Exception:
             pass
+    else:
+        print(f"[!] 未找到 via54Crawler 代理配置: {config_path}")
+        print("[!] 可设置环境变量 VIA54_CRAWLER_CONFIG 指定配置文件，或设置 VIA54_PROJECTS_ROOT 指向包含 via54Crawler 的 projects 根目录。")
     return None
 
 def send_feishu_notification(webhook_url, guideline, content):

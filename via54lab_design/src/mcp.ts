@@ -12,24 +12,35 @@ import fs from 'fs';
 const execAsync = promisify(exec);
 const currentDir = __dirname;
 
-const getBinaryPath = () => {
+// 解析 mmx 可执行文件：环境变量 > 包内 bin > 同级 via54Design/bin；POSIX 回退到 PATH，Windows 缺失时抛错
+const getBinaryPath = (): string => {
   const isWin = process.platform === 'win32';
   const binName = isWin ? 'mmx.exe' : 'mmx';
-  const pkgBinPath = path.join(currentDir, '..', 'bin', binName);
-  if (fs.existsSync(pkgBinPath)) {
-    return `"${pkgBinPath}"`;
+  const envBin = process.env.VIA54_MMX_BIN;
+  if (envBin) {
+    if (!fs.existsSync(envBin)) {
+      throw new Error(`VIA54_MMX_BIN 指向的文件不存在: ${envBin}`);
+    }
+    return `"${envBin}"`;
   }
-  // 动态解析外部绝对路径（支持 G:\agent\ai\projects 和 C:\Users\via54\Desktop\developments）
   const projectsDir = process.env.VIA54_PROJECTS_DIR || path.resolve(currentDir, '..', '..', '..');
-  const fallbackPath = path.join(projectsDir, 'via54Design', 'bin', binName);
-  if (fs.existsSync(fallbackPath)) {
-    return `"${fallbackPath}"`;
+  const candidates = [
+    path.join(currentDir, '..', 'bin', binName),
+    path.join(projectsDir, 'via54Design', 'bin', binName),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return `"${candidate}"`;
+    }
   }
-  // 降级使用硬编码的备用路径
-  const hardcodedFallback = isWin ? 'C:\\Users\\via54\\Desktop\\developments\\via54Design\\bin\\mmx.exe' : 'mmx';
-  return `"${hardcodedFallback}"`;
+  if (!isWin) {
+    return 'mmx';
+  }
+  throw new Error(
+    `未找到 ${binName}，已尝试: ${candidates.join(' | ')}。` +
+      '请设置环境变量 VIA54_MMX_BIN 指向 mmx 可执行文件，或设置 VIA54_PROJECTS_DIR 指向包含 via54Design 的目录。'
+  );
 };
-const mmxBin = getBinaryPath();
 
 const server = new Server(
   {
@@ -81,7 +92,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (name === 'design_render_pdf') {
       const input = args?.input as string;
       const output = args?.output as string;
-      const cmd = `${mmxBin} render --input "${input}" --theme cinematic-epic --output "${output}"`;
+      const cmd = `${getBinaryPath()} render --input "${input}" --theme cinematic-epic --output "${output}"`;
       const { stdout } = await execAsync(cmd);
       return {
         content: [{ type: 'text', text: stdout }],
@@ -91,7 +102,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (name === 'design_compile_ppt') {
       const input = args?.input as string;
       const output = args?.output as string;
-      const cmd = `${mmxBin} compile --input "${input}" --theme cinematic-epic --output "${output}"`;
+      const cmd = `${getBinaryPath()} compile --input "${input}" --theme cinematic-epic --output "${output}"`;
       const { stdout } = await execAsync(cmd);
       return {
         content: [{ type: 'text', text: stdout }],

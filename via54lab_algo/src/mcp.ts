@@ -13,21 +13,30 @@ const execAsync = promisify(exec);
 const pythonPath = process.env.PYTHON || 'python';
 const currentDir = __dirname;
 
-const getScriptPath = () => {
-  const pkgSrcScript = path.join(currentDir, '..', 'src', 'selfgrow.py');
-  if (fs.existsSync(pkgSrcScript)) {
-    return `"${pkgSrcScript}"`;
+// 解析 selfgrow.py：环境变量 > 包内相对位置 > 同级仓库目录，全部失败时抛出可读错误
+const getScriptPath = (): string => {
+  const envScript = process.env.VIA54_ALGO_SCRIPT;
+  if (envScript) {
+    if (!fs.existsSync(envScript)) {
+      throw new Error(`VIA54_ALGO_SCRIPT 指向的文件不存在: ${envScript}`);
+    }
+    return `"${envScript}"`;
   }
-  // 动态解析本仓库绝对路径（支持 G:\agent\ai\projects 和 C:\Users\via54\Desktop\developments）
   const projectsDir = process.env.VIA54_PROJECTS_DIR || path.resolve(currentDir, '..', '..', '..');
-  const fallbackPath = path.join(projectsDir, 'via54Plugin', 'via54lab_algo', 'src', 'selfgrow.py');
-  if (fs.existsSync(fallbackPath)) {
-    return `"${fallbackPath}"`;
+  const candidates = [
+    path.join(currentDir, '..', 'src', 'selfgrow.py'),
+    path.join(projectsDir, 'via54Plugin', 'via54lab_algo', 'src', 'selfgrow.py'),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return `"${candidate}"`;
+    }
   }
-  // 降级使用硬编码的备用路径
-  return '"C:\\Users\\via54\\Desktop\\developments\\via54Plugin\\via54lab_algo\\src\\selfgrow.py"';
+  throw new Error(
+    `未找到 selfgrow.py，已尝试: ${candidates.join(' | ')}。` +
+      '请设置环境变量 VIA54_ALGO_SCRIPT 指向 selfgrow.py，或设置 VIA54_PROJECTS_DIR 指向包含 via54Plugin 的目录。'
+  );
 };
-const algoScript = getScriptPath();
 
 const server = new Server(
   {
@@ -86,7 +95,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
   try {
     if (name === 'algo_scan_environment') {
-      const cmd = `"${pythonPath}" ${algoScript} scan`;
+      const cmd = `"${pythonPath}" ${getScriptPath()} scan`;
       const { stdout } = await execAsync(cmd);
       return {
         content: [{ type: 'text', text: stdout }],
@@ -98,7 +107,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const currentPrompt = args?.currentPrompt as string;
       const payload = JSON.stringify({ goal, current_prompt: currentPrompt }).replace(/"/g, '\\"');
       
-      const cmd = `"${pythonPath}" ${algoScript} optimize --data "${payload}"`;
+      const cmd = `"${pythonPath}" ${getScriptPath()} optimize --data "${payload}"`;
       const { stdout } = await execAsync(cmd);
       return {
         content: [{ type: 'text', text: stdout }],
@@ -111,7 +120,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const feedback = (args?.feedback as string) || '';
       const payload = JSON.stringify({ task_id: taskId, score, feedback }).replace(/"/g, '\\"');
       
-      const cmd = `"${pythonPath}" ${algoScript} iterate --data "${payload}"`;
+      const cmd = `"${pythonPath}" ${getScriptPath()} iterate --data "${payload}"`;
       const { stdout } = await execAsync(cmd);
       return {
         content: [{ type: 'text', text: stdout }],

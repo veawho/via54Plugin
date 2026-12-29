@@ -12,21 +12,30 @@ const execAsync = promisify(exec);
 const pythonPath = process.env.PYTHON || 'python';
 const currentDir = __dirname;
 
-const getScriptPath = () => {
-  const pkgSrcScript = path.join(currentDir, '..', 'src', 'scrape.py');
-  if (fs.existsSync(pkgSrcScript)) {
-    return `"${pkgSrcScript}"`;
+// 解析 scrape.py：环境变量 > 包内相对位置 > 同级 via54Crawler 仓库，全部失败时抛出可读错误
+const getScriptPath = (): string => {
+  const envScript = process.env.VIA54_CRAWLER_SCRAPE_SCRIPT;
+  if (envScript) {
+    if (!fs.existsSync(envScript)) {
+      throw new Error(`VIA54_CRAWLER_SCRAPE_SCRIPT 指向的文件不存在: ${envScript}`);
+    }
+    return `"${envScript}"`;
   }
-  // 动态解析外部绝对路径（支持 G:\agent\ai\projects 和 C:\Users\via54\Desktop\developments）
   const projectsDir = process.env.VIA54_PROJECTS_DIR || path.resolve(currentDir, '..', '..', '..');
-  const fallbackPath = path.join(projectsDir, 'via54Crawler', 'scripts', 'scrape.py');
-  if (fs.existsSync(fallbackPath)) {
-    return `"${fallbackPath}"`;
+  const candidates = [
+    path.join(currentDir, '..', 'src', 'scrape.py'),
+    path.join(projectsDir, 'via54Crawler', 'scripts', 'scrape.py'),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return `"${candidate}"`;
+    }
   }
-  // 降级使用硬编码的备用路径
-  return '"C:\\Users\\via54\\Desktop\\developments\\via54Crawler\\scripts\\scrape.py"';
+  throw new Error(
+    `未找到 scrape.py，已尝试: ${candidates.join(' | ')}。` +
+      '请设置环境变量 VIA54_CRAWLER_SCRAPE_SCRIPT 指向 scrape.py，或设置 VIA54_PROJECTS_DIR 指向包含 via54Crawler 的目录。'
+  );
 };
-const scrapeScript = getScriptPath();
 
 const server = new Server(
   {
@@ -68,7 +77,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const url = args?.url as string;
       const stealth = args?.stealth !== false ? ' --stealth' : '';
       const clean = args?.clean !== false ? ' --clean-markdown' : '';
-      const cmd = `"${pythonPath}" ${scrapeScript} "${url}"${stealth}${clean}`;
+      const cmd = `"${pythonPath}" ${getScriptPath()} "${url}"${stealth}${clean}`;
       const { stdout } = await execAsync(cmd);
       return {
         content: [{ type: 'text', text: stdout }],

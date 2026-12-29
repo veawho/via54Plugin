@@ -12,22 +12,33 @@ const execAsync = promisify(exec);
 const pythonPath = process.env.PYTHON || 'python';
 const currentDir = __dirname;
 
+// 解析 report 脚本路径：环境变量 > 包内相对位置 > PROJECTS_DIR 推导 > 明确报错
 const getScriptPath = () => {
-  const pkgScriptPath = path.join(currentDir, 'main.js'); // 编译后的编译目录同级
+  const envScript = process.env.VIA54_REPORT_SCRIPT;
+  if (envScript) {
+    if (!fs.existsSync(envScript)) {
+      throw new Error(`VIA54_REPORT_SCRIPT 指向的脚本不存在: ${envScript}`);
+    }
+    return `"${envScript}"`;
+  }
+
   const pkgSrcScript = path.join(currentDir, '..', 'src', 'main.py');
   if (fs.existsSync(pkgSrcScript)) {
     return `"${pkgSrcScript}"`;
   }
-  // 动态解析外部绝对路径（支持 G:\agent\ai\projects 和 C:\Users\via54\Desktop\developments）
+
   const projectsDir = process.env.VIA54_PROJECTS_DIR || path.resolve(currentDir, '..', '..', '..');
   const fallbackPath = path.join(projectsDir, 'via54Report', 'src', 'main.py');
   if (fs.existsSync(fallbackPath)) {
     return `"${fallbackPath}"`;
   }
-  // 降级使用硬编码的备用路径
-  return '"C:\\Users\\via54\\Desktop\\developments\\via54Report\\src\\main.py"';
+
+  throw new Error(
+    `未找到 via54Report 的 main.py。已尝试: ${pkgSrcScript} | ${fallbackPath}。` +
+      '请设置环境变量 VIA54_REPORT_SCRIPT 指向 main.py，或设置 VIA54_PROJECTS_DIR 指向包含 via54Report 的 projects 根目录。'
+  );
 };
-const reportScript = getScriptPath();
+
 
 const server = new Server(
   {
@@ -80,7 +91,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const source = args?.source as string;
       const template = args?.template as string;
       const output = args?.output as string;
-      const cmd = `"${pythonPath}" ${reportScript} fill --source "${source}" --template "${template}" --output "${output}"`;
+      const cmd = `"${pythonPath}" ${getScriptPath()} fill --source "${source}" --template "${template}" --output "${output}"`;
       const { stdout } = await execAsync(cmd);
       return {
         content: [{ type: 'text', text: stdout }],
@@ -89,7 +100,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
     if (name === 'report_verify') {
       const file = args?.file as string;
-      const cmd = `"${pythonPath}" ${reportScript} verify --file "${file}"`;
+      const cmd = `"${pythonPath}" ${getScriptPath()} verify --file "${file}"`;
       const { stdout } = await execAsync(cmd);
       return {
         content: [{ type: 'text', text: stdout }],
