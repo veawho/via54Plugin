@@ -4,11 +4,11 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 import path from 'path';
 import fs from 'fs';
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 const currentDir = __dirname;
 
 // 解析 medit 可执行文件路径：环境变量 > 包内相对位置 > PROJECTS_DIR 推导 > 明确报错
@@ -21,23 +21,23 @@ const getBinaryPath = () => {
     if (!fs.existsSync(envBin)) {
       throw new Error(`VIA54_MEDIT_BIN 指向的可执行文件不存在: ${envBin}`);
     }
-    return `"${envBin}"`;
+    return envBin;
   }
 
   const pkgBinPath = path.join(currentDir, '..', 'bin', binName);
   if (fs.existsSync(pkgBinPath)) {
-    return `"${pkgBinPath}"`;
+    return pkgBinPath;
   }
 
   const projectsDir = process.env.VIA54_PROJECTS_DIR || path.resolve(currentDir, '..', '..', '..');
   const fallbackPath = path.join(projectsDir, 'via54Medit', binName);
   if (fs.existsSync(fallbackPath)) {
-    return `"${fallbackPath}"`;
+    return fallbackPath;
   }
 
   if (!isWin) {
     // POSIX 下回退到 PATH 中的 medit
-    return '"medit"';
+    return 'medit';
   }
 
   throw new Error(
@@ -121,47 +121,42 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
   try {
     if (name === 'medplan_market_analysis') {
-      const project = args?.project as string;
-      const runEbm = !!args?.runEbmRouter;
-      const ebmFlag = runEbm ? ' --skip-research=false --sources=pubmed,openalex,s2' : ' --skip-research=true';
-      const cmd = `${getBinaryPath()} medplan market-analysis "${project}"${ebmFlag}`;
-      const { stdout } = await execAsync(cmd);
+      const project = String(args?.project ?? '');
+      const ebmArgs = args?.runEbmRouter ? ['--skip-research=false', '--sources=pubmed,openalex,s2'] : ['--skip-research=true'];
+      const { stdout } = await execFileAsync(getBinaryPath(), ['medplan', 'market-analysis', project, ...ebmArgs]);
       return {
         content: [{ type: 'text', text: stdout }],
       };
     }
 
     if (name === 'medplan_strategy_analysis') {
-      const project = args?.project as string;
-      const runEbm = !!args?.runEbmRouter;
-      const ebmFlag = runEbm ? ' --skip-research=false --sources=pubmed,openalex,s2' : ' --skip-research=true';
-      const cmd = `${getBinaryPath()} medplan strategy-analysis "${project}"${ebmFlag}`;
-      const { stdout } = await execAsync(cmd);
+      const project = String(args?.project ?? '');
+      const ebmArgs = args?.runEbmRouter ? ['--skip-research=false', '--sources=pubmed,openalex,s2'] : ['--skip-research=true'];
+      const { stdout } = await execFileAsync(getBinaryPath(), ['medplan', 'strategy-analysis', project, ...ebmArgs]);
       return {
         content: [{ type: 'text', text: stdout }],
       };
     }
 
     if (name === 'medplan_marketing_analysis') {
-      const project = args?.project as string;
-      const casesDb = args?.casesDb as string;
-      const runEbm = !!args?.runEbmRouter;
-      const dbFlag = casesDb ? ` --cases-db "${casesDb}"` : '';
-      const ebmFlag = runEbm ? ' --skip-research=false --sources=pubmed,openalex,s2' : ' --skip-research=true';
-      const cmd = `${getBinaryPath()} medplan marketing-analysis "${project}"${dbFlag}${ebmFlag}`;
-      const { stdout } = await execAsync(cmd);
+      const project = String(args?.project ?? '');
+      const casesDb = args?.casesDb ? String(args.casesDb) : '';
+      const cliArgs = ['medplan', 'marketing-analysis', project];
+      if (casesDb) cliArgs.push('--cases-db', casesDb);
+      if (args?.runEbmRouter) cliArgs.push('--skip-research=false', '--sources=pubmed,openalex,s2');
+      else cliArgs.push('--skip-research=true');
+      const { stdout } = await execFileAsync(getBinaryPath(), cliArgs);
       return {
         content: [{ type: 'text', text: stdout }],
       };
     }
 
     if (name === 'medplan_compliance') {
-      const project = args?.project as string;
-      const audience = (args?.audience as string) || 'all';
-      const checkPit = args?.checkPitfalls !== false;
-      const pitFlag = checkPit ? ' --check-pitfalls' : '';
-      const cmd = `${getBinaryPath()} medplan compliance "${project}" --audience "${audience}"${pitFlag}`;
-      const { stdout } = await execAsync(cmd);
+      const project = String(args?.project ?? '');
+      const audience = String(args?.audience || 'all');
+      const cliArgs = ['medplan', 'compliance', project, '--audience', audience];
+      if (args?.checkPitfalls !== false) cliArgs.push('--check-pitfalls');
+      const { stdout } = await execFileAsync(getBinaryPath(), cliArgs);
       return {
         content: [{ type: 'text', text: stdout }],
       };

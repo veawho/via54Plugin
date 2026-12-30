@@ -4,11 +4,11 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 import path from 'path';
 import fs from 'fs';
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 const pythonPath = process.env.PYTHON || 'python';
 const currentDir = __dirname;
 
@@ -20,7 +20,7 @@ const getScriptPath = (scriptName: string): string => {
     if (!fs.existsSync(envScript)) {
       throw new Error(`VIA54_CRAWLER_SCRIPTS_DIR 指向的目录下不存在 ${scriptName}: ${envScript}`);
     }
-    return `"${envScript}"`;
+    return envScript;
   }
   const projectsDir = process.env.VIA54_PROJECTS_DIR || path.resolve(currentDir, '..', '..', '..');
   const candidates = [
@@ -29,7 +29,7 @@ const getScriptPath = (scriptName: string): string => {
   ];
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) {
-      return `"${candidate}"`;
+      return candidate;
     }
   }
   throw new Error(
@@ -78,16 +78,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
   try {
     if (name === 'medfeed_pull_policies') {
-      const cmd = `"${pythonPath}" ${getScriptPath('pull_pricing_policies.py')} --enable-proxy-pool --archive-okf`;
-      const { stdout } = await execAsync(cmd);
+      const { stdout } = await execFileAsync(pythonPath, [getScriptPath('pull_pricing_policies.py'), '--enable-proxy-pool', '--archive-okf']);
       return {
         content: [{ type: 'text', text: stdout }],
       };
     }
 
     if (name === 'medfeed_pull_guidelines') {
-      const cmd = `"${pythonPath}" ${getScriptPath('pull_medical_guidelines.py')} --enable-proxy-pool --archive-okf`;
-      const { stdout } = await execAsync(cmd);
+      const { stdout } = await execFileAsync(pythonPath, [getScriptPath('pull_medical_guidelines.py'), '--enable-proxy-pool', '--archive-okf']);
       return {
         content: [{ type: 'text', text: stdout }],
       };

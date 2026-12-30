@@ -4,12 +4,12 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 import path from 'path';
 import fs from 'fs';
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 const pythonPath = process.env.PYTHON || 'python';
 const currentDir = __dirname;
 
@@ -20,7 +20,7 @@ const getScriptPath = (): string => {
     if (!fs.existsSync(envScript)) {
       throw new Error(`VIA54_ALGO_SCRIPT 指向的文件不存在: ${envScript}`);
     }
-    return `"${envScript}"`;
+    return envScript;
   }
   const projectsDir = process.env.VIA54_PROJECTS_DIR || path.resolve(currentDir, '..', '..', '..');
   const candidates = [
@@ -29,7 +29,7 @@ const getScriptPath = (): string => {
   ];
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) {
-      return `"${candidate}"`;
+      return candidate;
     }
   }
   throw new Error(
@@ -95,33 +95,28 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
   try {
     if (name === 'algo_scan_environment') {
-      const cmd = `"${pythonPath}" ${getScriptPath()} scan`;
-      const { stdout } = await execAsync(cmd);
+      const { stdout } = await execFileAsync(pythonPath, [getScriptPath(), 'scan']);
       return {
         content: [{ type: 'text', text: stdout }],
       };
     }
 
     if (name === 'algo_optimize_workflow') {
-      const goal = args?.goal as string;
-      const currentPrompt = args?.currentPrompt as string;
-      const payload = JSON.stringify({ goal, current_prompt: currentPrompt }).replace(/"/g, '\\"');
-      
-      const cmd = `"${pythonPath}" ${getScriptPath()} optimize --data "${payload}"`;
-      const { stdout } = await execAsync(cmd);
+      const goal = String(args?.goal ?? '');
+      const currentPrompt = String(args?.currentPrompt ?? '');
+      const payload = JSON.stringify({ goal, current_prompt: currentPrompt });
+      const { stdout } = await execFileAsync(pythonPath, [getScriptPath(), 'optimize', '--data', payload]);
       return {
         content: [{ type: 'text', text: stdout }],
       };
     }
 
     if (name === 'algo_self_iterate') {
-      const taskId = args?.taskId as string;
-      const score = args?.score as number;
-      const feedback = (args?.feedback as string) || '';
-      const payload = JSON.stringify({ task_id: taskId, score, feedback }).replace(/"/g, '\\"');
-      
-      const cmd = `"${pythonPath}" ${getScriptPath()} iterate --data "${payload}"`;
-      const { stdout } = await execAsync(cmd);
+      const taskId = String(args?.taskId ?? '');
+      const score = Number(args?.score);
+      const feedback = String(args?.feedback ?? '');
+      const payload = JSON.stringify({ task_id: taskId, score, feedback });
+      const { stdout } = await execFileAsync(pythonPath, [getScriptPath(), 'iterate', '--data', payload]);
       return {
         content: [{ type: 'text', text: stdout }],
       };

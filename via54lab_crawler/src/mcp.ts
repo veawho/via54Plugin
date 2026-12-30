@@ -4,13 +4,21 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 import path from 'path';
 import fs from 'fs';
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 const pythonPath = process.env.PYTHON || 'python';
 const currentDir = __dirname;
+
+function assertHttpUrl(raw: string): string {
+  const parsed = new URL(raw);
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`仅允许 http/https URL，拒绝协议: ${parsed.protocol}`);
+  }
+  return parsed.toString();
+}
 
 // 解析 scrape.py：环境变量 > 包内相对位置 > 同级 via54Crawler 仓库，全部失败时抛出可读错误
 const getScriptPath = (): string => {
@@ -19,7 +27,7 @@ const getScriptPath = (): string => {
     if (!fs.existsSync(envScript)) {
       throw new Error(`VIA54_CRAWLER_SCRAPE_SCRIPT 指向的文件不存在: ${envScript}`);
     }
-    return `"${envScript}"`;
+    return envScript;
   }
   const projectsDir = process.env.VIA54_PROJECTS_DIR || path.resolve(currentDir, '..', '..', '..');
   const candidates = [
@@ -28,7 +36,7 @@ const getScriptPath = (): string => {
   ];
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) {
-      return `"${candidate}"`;
+      return candidate;
     }
   }
   throw new Error(
@@ -74,11 +82,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
   try {
     if (name === 'crawler_scrape') {
-      const url = args?.url as string;
-      const stealth = args?.stealth !== false ? ' --stealth' : '';
-      const clean = args?.clean !== false ? ' --clean-markdown' : '';
-      const cmd = `"${pythonPath}" ${getScriptPath()} "${url}"${stealth}${clean}`;
-      const { stdout } = await execAsync(cmd);
+      const url = assertHttpUrl(args?.url as string);
+      const cliArgs = [getScriptPath(), url];
+      if (args?.stealth !== false) cliArgs.push('--stealth');
+      if (args?.clean !== false) cliArgs.push('--clean-markdown');
+      const { stdout } = await execFileAsync(pythonPath, cliArgs);
       return {
         content: [{ type: 'text', text: stdout }],
       };

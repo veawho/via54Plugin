@@ -4,11 +4,11 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 import path from 'path';
 import fs from 'fs';
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 const pythonPath = process.env.PYTHON || 'python';
 const currentDir = __dirname;
 
@@ -19,18 +19,18 @@ const getScriptPath = () => {
     if (!fs.existsSync(envScript)) {
       throw new Error(`VIA54_REPORT_SCRIPT 指向的脚本不存在: ${envScript}`);
     }
-    return `"${envScript}"`;
+    return envScript;
   }
 
   const pkgSrcScript = path.join(currentDir, '..', 'src', 'main.py');
   if (fs.existsSync(pkgSrcScript)) {
-    return `"${pkgSrcScript}"`;
+    return pkgSrcScript;
   }
 
   const projectsDir = process.env.VIA54_PROJECTS_DIR || path.resolve(currentDir, '..', '..', '..');
   const fallbackPath = path.join(projectsDir, 'via54Report', 'src', 'main.py');
   if (fs.existsSync(fallbackPath)) {
-    return `"${fallbackPath}"`;
+    return fallbackPath;
   }
 
   throw new Error(
@@ -88,20 +88,18 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
   try {
     if (name === 'report_fill') {
-      const source = args?.source as string;
-      const template = args?.template as string;
-      const output = args?.output as string;
-      const cmd = `"${pythonPath}" ${getScriptPath()} fill --source "${source}" --template "${template}" --output "${output}"`;
-      const { stdout } = await execAsync(cmd);
+      const source = String(args?.source ?? '');
+      const template = String(args?.template ?? '');
+      const output = String(args?.output ?? '');
+      const { stdout } = await execFileAsync(pythonPath, [getScriptPath(), 'fill', '--source', source, '--template', template, '--output', output]);
       return {
         content: [{ type: 'text', text: stdout }],
       };
     }
 
     if (name === 'report_verify') {
-      const file = args?.file as string;
-      const cmd = `"${pythonPath}" ${getScriptPath()} verify --file "${file}"`;
-      const { stdout } = await execAsync(cmd);
+      const file = String(args?.file ?? '');
+      const { stdout } = await execFileAsync(pythonPath, [getScriptPath(), 'verify', '--file', file]);
       return {
         content: [{ type: 'text', text: stdout }],
       };

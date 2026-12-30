@@ -4,12 +4,12 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 import path from 'path';
 import fs from 'fs';
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 const currentDir = __dirname;
 
 // 解析 mmx 可执行文件：环境变量 > 包内 bin > 同级 via54Design/bin；POSIX 回退到 PATH，Windows 缺失时抛错
@@ -21,7 +21,7 @@ const getBinaryPath = (): string => {
     if (!fs.existsSync(envBin)) {
       throw new Error(`VIA54_MMX_BIN 指向的文件不存在: ${envBin}`);
     }
-    return `"${envBin}"`;
+    return envBin;
   }
   const projectsDir = process.env.VIA54_PROJECTS_DIR || path.resolve(currentDir, '..', '..', '..');
   const candidates = [
@@ -30,7 +30,7 @@ const getBinaryPath = (): string => {
   ];
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) {
-      return `"${candidate}"`;
+      return candidate;
     }
   }
   if (!isWin) {
@@ -90,20 +90,18 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
   try {
     if (name === 'design_render_pdf') {
-      const input = args?.input as string;
-      const output = args?.output as string;
-      const cmd = `${getBinaryPath()} render --input "${input}" --theme cinematic-epic --output "${output}"`;
-      const { stdout } = await execAsync(cmd);
+      const input = String(args?.input ?? '');
+      const output = String(args?.output ?? '');
+      const { stdout } = await execFileAsync(getBinaryPath(), ['render', '--input', input, '--theme', 'cinematic-epic', '--output', output]);
       return {
         content: [{ type: 'text', text: stdout }],
       };
     }
 
     if (name === 'design_compile_ppt') {
-      const input = args?.input as string;
-      const output = args?.output as string;
-      const cmd = `${getBinaryPath()} compile --input "${input}" --theme cinematic-epic --output "${output}"`;
-      const { stdout } = await execAsync(cmd);
+      const input = String(args?.input ?? '');
+      const output = String(args?.output ?? '');
+      const { stdout } = await execFileAsync(getBinaryPath(), ['compile', '--input', input, '--theme', 'cinematic-epic', '--output', output]);
       return {
         content: [{ type: 'text', text: stdout }],
       };

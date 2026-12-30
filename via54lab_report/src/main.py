@@ -48,10 +48,9 @@ def fill_report(source, template, output):
     # 填充数据到目标模板。这里我们读取模板，并将 df 数据写入，保存至 output
     click.echo(f"[*] 正在依据模板 {template} 进行数据填充...")
     try:
-        # 如果是 Excel 模板，进行写入
+        # 如果是 Excel 模板，尽量保留原模板工作表样式与公式
         if template.endswith(".xlsx"):
-            with pd.ExcelWriter(output, engine='openpyxl') as writer:
-                df.to_excel(writer, sheet_name='Sheet1', index=False)
+            fill_excel_preserving_template(df, template, output)
         else:
             df.to_csv(output, index=False)
         click.echo(f"[+] 报表已生成并保存至: {output}")
@@ -96,6 +95,52 @@ def verify_report(file):
         for err in check_results["errors"]:
             click.echo(f"    - [异常] {err}")
         sys.exit(1)
+
+def fill_excel_preserving_template(df, template_path, output_path):
+    """Fill an .xlsx template via openpyxl while preserving styles, widths, and formulas.
+
+    Falls back to pandas.ExcelWriter if openpyxl is unavailable.
+    """
+    try:
+        import openpyxl
+    except ImportError:
+        with pd.ExcelWriter(output_path) as writer:
+            df.to_excel(writer, sheet_name="Sheet1", index=False)
+        return {"engine": "pandas_fallback", "preserved_template": False}
+
+    wb = openpyxl.load_workbook(template_path)
+    ws = wb.active
+    header_map = {}
+    for col_idx in range(1, ws.max_column + 1):
+        val = ws.cell(row=1, column=col_idx).value
+        if val is not None:
+            header_map[str(val).strip()] = col_idx
+
+    matched_cols = [c for c in df.columns if str(c).strip() in header_map]
+    if matched_cols:
+        for row_offset, (_, row) in enumerate(df.iterrows(), start=2):
+            for col_name in matched_cols:
+                c_idx = header_map[str(col_name).strip()]
+                cell = ws.cell(row=row_offset, column=c_idx)
+                # Preserve existing Excel formulas instead of clobbering them
+                if isinstance(cell.value, str) and cell.value.startswith("="):
+                    continue
+                cell.value = row[col_name]
+    else:
+        for c_idx, col_name in enumerate(df.columns, start=1):
+            hdr_cell = ws.cell(row=1, column=c_idx)
+            if not (isinstance(hdr_cell.value, str) and hdr_cell.value.startswith("=")):
+                hdr_cell.value = col_name
+        for row_offset, (_, row) in enumerate(df.iterrows(), start=2):
+            for c_idx, col_name in enumerate(df.columns, start=1):
+                cell = ws.cell(row=row_offset, column=c_idx)
+                if isinstance(cell.value, str) and cell.value.startswith("="):
+                    continue
+                cell.value = row[col_name]
+
+    wb.save(output_path)
+    return {"engine": "openpyxl", "preserved_template": True}
+
 
 def verify_logic(file_path, df):
     """

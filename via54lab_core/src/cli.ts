@@ -1,10 +1,12 @@
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 import * as readline from 'readline';
 import { DependencyMeta } from './types';
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 const pythonPath = process.env.PYTHON || 'python';
+const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+const SAFE_IDENT_RE = /^[@a-zA-Z0-9._/-]+$/;
 
 // 直接定义各子插件的依赖元数据，彻底解耦 TypeScript 编译依赖
 const pluginRegistry: Record<string, DependencyMeta> = {
@@ -66,9 +68,10 @@ function askQuestion(query: string): Promise<string> {
 }
 
 async function checkSystemBinary(binary: string): Promise<boolean> {
-  const cmd = process.platform === 'win32' ? `where.exe ${binary}` : `which ${binary}`;
+  if (!SAFE_IDENT_RE.test(binary)) return false;
+  const tool = process.platform === 'win32' ? 'where.exe' : 'which';
   try {
-    await execAsync(cmd);
+    await execFileAsync(tool, [binary]);
     return true;
   } catch {
     // 降级检查：如果二进制文件存在于 Python 虚拟环境的 Scripts 目录下，同样判定为就绪
@@ -85,8 +88,9 @@ async function checkSystemBinary(binary: string): Promise<boolean> {
 }
 
 async function checkPythonModule(module: string): Promise<boolean> {
+  if (!/^[a-zA-Z_][a-zA-Z0-9_.]*$/.test(module)) return false;
   try {
-    await execAsync(`"${pythonPath}" -c "import ${module}"`);
+    await execFileAsync(pythonPath, ['-c', `import ${module}`]);
     return true;
   } catch {
     return false;
@@ -94,8 +98,9 @@ async function checkPythonModule(module: string): Promise<boolean> {
 }
 
 async function checkNpmGlobal(pkg: string): Promise<boolean> {
+  if (!SAFE_IDENT_RE.test(pkg)) return false;
   try {
-    await execAsync(`npm list -g --depth=0 ${pkg}`);
+    await execFileAsync(npmBin, ['list', '-g', '--depth=0', pkg], { shell: process.platform === 'win32' });
     return true;
   } catch {
     return false;
@@ -180,7 +185,8 @@ async function runDeploy(pluginName: string) {
     for (const py of missingPython) {
       try {
         console.log(`⚡ 运行: pip install ${py}...`);
-        await execAsync(`"${pythonPath}" -m pip install ${py}`);
+        if (!SAFE_IDENT_RE.test(py)) throw new Error(`非法 Python 包名: ${py}`);
+        await execFileAsync(pythonPath, ['-m', 'pip', 'install', py]);
         console.log(`  ✓ 成功安装 Python 模块: ${py}`);
       } catch (err: any) {
         console.error(`  ✗ 安装 Python 模块 ${py} 失败: ${err.message}`);
@@ -193,7 +199,8 @@ async function runDeploy(pluginName: string) {
     for (const pkg of missingNpm) {
       try {
         console.log(`⚡ 运行: npm install -g ${pkg}...`);
-        await execAsync(`npm install -g ${pkg}`);
+        if (!SAFE_IDENT_RE.test(pkg)) throw new Error(`非法 NPM 包名: ${pkg}`);
+        await execFileAsync(npmBin, ['install', '-g', pkg], { shell: process.platform === 'win32' });
         console.log(`  ✓ 成功安装 NPM 包: ${pkg}`);
       } catch (err: any) {
         console.error(`  ✗ 安装 NPM 包 ${pkg} 失败: ${err.message}`);
