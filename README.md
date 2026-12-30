@@ -48,6 +48,78 @@
 
 ---
 
+## 📦 安装与 MCP 客户端配置 / Install & MCP Client Setup
+
+### 1. 安装（当前为源码构建）
+
+各子包 `@via54/plugin-*` **未发布到 npm**（`@via54/plugin-core` / `@via54/plugin-wechat` 在 registry 上查无此包），根 `package.json` 是 `private: true` 的 workspaces 容器，因此只有源码构建一条路：
+
+```bash
+git clone https://github.com/veawho/via54Plugin.git
+cd via54Plugin
+npm ci                # 或 npm install，按根 package-lock.json 装齐所有 workspace
+npm run build         # 各子包编译到自己的 dist/
+```
+
+单包隔离构建（Windows 上根安装遇 `EISDIR` 软链接报错时用）：
+
+```bash
+cd via54lab_core && npm install && npm run build
+```
+
+### 2. Claude Code
+
+```bash
+# 统一入口（聚合跨插件工具）
+claude mcp add via54plugin -- node /absolute/path/via54Plugin/via54lab_core/dist/mcp.js
+
+# 单独挂某个子包，例如微信公众号解析
+claude mcp add via54wechat -- node /absolute/path/via54Plugin/via54lab_wechat/dist/mcp/server.js
+```
+
+### 3. Cursor / 通用客户端（`mcpServers`）
+
+```json
+{
+  "mcpServers": {
+    "via54plugin": {
+      "command": "node",
+      "args": ["/absolute/path/via54Plugin/via54lab_core/dist/mcp.js"],
+      "env": {
+        "VIA54_PROJECTS_ROOT": "/absolute/path/to/projects",
+        "VIA54_MMX_BIN": "/absolute/path/to/mmx"
+      }
+    }
+  }
+}
+```
+
+`VIA54_PROJECTS_ROOT` 是相关仓库（`via54Design`、`via54Larkgroups` 等）的父目录——代码优先读它、兼容旧名 `VIA54_PROJECTS_DIR`，两者都没设时按 `<clone-dir>/../..` 推断。另有 `VIA54_MMX_BIN`、`VIA54_ALGO_SCRIPT`、`VIA54_CRAWLER_SCRAPE_SCRIPT` 可直指具体可执行文件或脚本。
+
+### 4. VS Code（GitHub Copilot）
+
+写进 `~/.copilot/mcp-config.json` 或工作区根目录的 `.mcp.json`（用 `mcpServers`）：
+
+```json
+{
+  "mcpServers": {
+    "via54plugin": {
+      "command": "node",
+      "args": ["D:/work/via54Plugin/via54lab_core/dist/mcp.js"],
+      "env": { "VIA54_PROJECTS_ROOT": "D:/work" }
+    }
+  }
+}
+```
+
+### 5. 能力与权限
+
+- **文件系统**：读取 `VIA54_PROJECTS_ROOT` 指向目录下其他 via54 项目的脚本与配置、各子包自带的 `config/`、`data/`；向各子包 `dist/` 与数据/输出目录写文件。
+- **子进程**：会起 `python` / `node` 执行 `scrape.py`、`selfgrow.py`、`main.py`、`mmx` 等外置脚本，受 `PATH` 与上述环境变量控制。
+- **网络**：爬虫子包访问目标网页，飞书子包访问开放平台接口。
+- **凭据**：飞书应用凭据由相关子包的 `config/` 配置提供，仓库不内置任何 token；MCP 配置里不要写真实密钥。
+- **默认写入位置**：各子包 `dist/`，以及子包自身的数据与输出目录。
+
 ## 📁 目录结构与插件矩阵
 
 各插件以独立子包的形式扁平化存放在根目录下，拥有独立的 `package.json` 与构建上下文。除 `core` 外，每个子包一般同时提供 **Cordis 插件入口**（`src/index.ts`，`name`/`apply` 函数插件）与 **独立 MCP 服务端**（`src/mcp.ts`）；部分子包还带 Python 脚本（`src/*.py`）、`config/` 默认配置与 `skills/` 技能文档。
@@ -58,7 +130,7 @@ via54Plugin/ (根目录)
 ├── package-lock.json         单一依赖锁（npm ci 可复现）
 ├── tsconfig.base.json        CommonJS 子包共享的编译器基线
 ├── README.md / README_EN.md  根说明文档（中 / 英）
-├── LICENSE                   许可协议（AGPL-3.0-or-later）
+├── LICENSE                   许可协议（MIT 默认，亦可选 SAL）
 │
 ├── via54lab_core/            统一管理中心
 │   ├── src/mcp.ts            统一 MCP 协议服务端（聚合跨插件工具）
@@ -156,9 +228,9 @@ npm run build
 ```
 
 ### 5. 环境变量与动态路径解析
-子插件对依赖可执行文件或外部 Python 脚本采用**动态路径解析**：默认在仓库父目录查找同级项目（如 `G:\agent\ai\projects` 或 `C:\Users\via54\Desktop\developments`）。部署到其他位置时，用环境变量指定父目录：
+子插件对依赖可执行文件或外部 Python 脚本采用**动态路径解析**：默认在仓库父目录查找同级项目（即 `<clone-dir>/../..` 下与本仓库同级的兄弟目录）。部署到其他位置时，用环境变量指定父目录：
 
-- **`VIA54_PROJECTS_DIR`** — 相关项目仓库（如 `via54Crawler`、`via54Medit` 等）所在父目录。
+- **`VIA54_PROJECTS_ROOT`** — 相关项目仓库（如 `via54Crawler`、`via54Medit` 等）所在父目录；代码优先读它，同时兼容旧名 **`VIA54_PROJECTS_DIR`**，两者都没设时按 `<clone-dir>/../..` 推断。
 
 Python 脚本由子插件按需调用，需目标机装有对应 Python 库（见各子包 `src/*.py` 顶部说明或 `core` 的依赖自检）。
 
@@ -217,13 +289,13 @@ node via54lab_core/dist/cli.js deploy medit -y
 
 ### 3. 本地集成与验证状态
 - 根 workspaces 聚合构建通过：所有子包 `npm run build` 产出各自 `dist/`。
-- `via54lab_core` 的 `cli` 与统一 `mcp` 入口可运行；MCP SDK 已统一到 `^1.0.0`。
+- `via54lab_core` 的 `cli` 与统一 `mcp` 入口可运行；子包声明 `@modelcontextprotocol/sdk ^1.0.0`，根 `overrides` 统一提升到 `^1.32.3`。
 - 各子包曾在本地 DeepSeek Harness 组合中挂载并探活（详见各子包 README）。
 
 ---
 
 ## 📄 开源许可
-本仓库遵循 **AGPL-3.0-or-later** 许可协议。
+本仓库默认 **MIT** 许可，亦可选择 **via54Lab SAL v1.0**（见下方「License / 许可协议」与 [LICENSING.md](./LICENSING.md)）。
 
 <!-- via54Lab-brand-footer:start -->
 <br/>
